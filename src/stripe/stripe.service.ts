@@ -6,23 +6,26 @@ import Stripe from 'stripe';
 export class StripeService {
   constructor(private readonly settingsService: SettingsService) {}
 
-  private async getClient(): Promise<Stripe> {
-    const settings = await this.settingsService.get();
+  private async getClient(tenantId: string): Promise<Stripe> {
+    const settings = await this.settingsService.get(tenantId);
     if (!settings.stripeSecretKey) {
       throw new Error('Stripe secret key not configured');
     }
     return new Stripe(settings.stripeSecretKey);
   }
 
-  async createCheckoutSession(params: {
-    amount: number;
-    adminFee?: number;
-    currency: string;
-    metadata: Record<string, string>;
-    successUrl: string;
-    cancelUrl: string;
-  }): Promise<{ sessionId: string; url: string }> {
-    const stripe = await this.getClient();
+  async createCheckoutSession(
+    tenantId: string,
+    params: {
+      amount: number;
+      adminFee?: number;
+      currency: string;
+      metadata: Record<string, string>;
+      successUrl: string;
+      cancelUrl: string;
+    },
+  ): Promise<{ sessionId: string; url: string }> {
+    const stripe = await this.getClient(tenantId);
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [
       {
         price_data: {
@@ -55,11 +58,12 @@ export class StripeService {
   }
 
   async constructWebhookEvent(
+    tenantId: string,
     payload: Buffer,
     signature: string,
   ): Promise<Stripe.Event> {
-    const settings = await this.settingsService.get();
-    const stripe = await this.getClient();
+    const settings = await this.settingsService.get(tenantId);
+    const stripe = await this.getClient(tenantId);
     return stripe.webhooks.constructEvent(
       payload,
       signature,
@@ -67,10 +71,18 @@ export class StripeService {
     );
   }
 
-  async retrieveSessionMetadata(
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  retrieveSessionMetadata(_sessionId: string): Promise<Record<string, string>> {
+    throw new Error(
+      'retrieveSessionMetadata requires tenantId — use webhook flow instead',
+    );
+  }
+
+  async retrieveSessionMetadataForTenant(
+    tenantId: string,
     sessionId: string,
   ): Promise<Record<string, string>> {
-    const stripe = await this.getClient();
+    const stripe = await this.getClient(tenantId);
     const session = await stripe.checkout.sessions.retrieve(sessionId);
     return (session.metadata as Record<string, string>) || {};
   }

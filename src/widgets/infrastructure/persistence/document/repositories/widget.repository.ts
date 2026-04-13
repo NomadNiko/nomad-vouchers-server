@@ -23,12 +23,14 @@ export class WidgetsDocumentRepository implements WidgetRepository {
   }
 
   async findManyWithPagination({
+    tenantId,
     paginationOptions,
   }: {
+    tenantId: string;
     paginationOptions: IPaginationOptions;
   }): Promise<Widget[]> {
     const results = await this.model
-      .find()
+      .find({ tenantId })
       .sort({ createdAt: -1 })
       .skip((paginationOptions.page - 1) * paginationOptions.limit)
       .limit(paginationOptions.limit);

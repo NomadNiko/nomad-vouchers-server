@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Patch,
+  Query,
+  UseGuards,
+  Request,
+  Req,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../roles/roles.guard';
 import { Roles } from '../roles/roles.decorator';
@@ -14,13 +23,16 @@ export class SettingsController {
   constructor(private readonly service: SettingsService) {}
 
   @Get()
-  get(): Promise<Settings> {
-    return this.service.get();
+  get(@Query('tenantId') queryTenantId: string, @Req() req): Promise<Settings> {
+    return this.service.get(queryTenantId || req.tenantId);
   }
 
   @Get('public/payment-config')
-  async getPublicPaymentConfig() {
-    const s = await this.service.get();
+  async getPublicPaymentConfig(
+    @Query('tenantId') queryTenantId: string,
+    @Req() req,
+  ) {
+    const s = await this.service.get(queryTenantId || req.tenantId);
     return {
       paymentMode: s.paymentMode,
       paymentGateway: s.paymentGateway,
@@ -29,8 +41,8 @@ export class SettingsController {
 
   @Patch()
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(RoleEnum.admin)
-  update(@Body() dto: UpdateSettingsDto): Promise<Settings> {
-    return this.service.update(dto);
+  @Roles(RoleEnum.admin, RoleEnum.superAdmin)
+  update(@Request() req, @Body() dto: UpdateSettingsDto): Promise<Settings> {
+    return this.service.update(req.tenantId, dto);
   }
 }

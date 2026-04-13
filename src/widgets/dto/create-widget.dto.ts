@@ -62,6 +62,25 @@ export class WidgetCustomizationDto {
   @IsOptional()
   @IsString()
   titleDisplay?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  disclaimerRedemptionWebsite?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  disclaimerRedemptionEmail?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  disclaimerRedemptionPhone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  disclaimerNoCashValue?: boolean;
 }
 
 export class CreateWidgetDto {

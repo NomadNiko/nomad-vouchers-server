@@ -18,6 +18,9 @@ export class Settings {
   @ApiProperty({ type: String })
   id: string;
 
+  @ApiProperty({ type: String })
+  tenantId: string;
+
   @ApiProperty({ enum: ['GBP', 'EUR', 'USD'], example: 'GBP' })
   currency: 'GBP' | 'EUR' | 'USD';
 

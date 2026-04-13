@@ -11,12 +11,14 @@ import {
   HttpStatus,
   HttpCode,
   Request,
+  Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../roles/roles.guard';
 import { Roles } from '../roles/roles.decorator';
 import { RoleEnum } from '../roles/roles.enum';
+import { TenantGuard } from '../tenants/tenant.guard';
 import { GiftCardTemplatesService } from './gift-card-templates.service';
 import { CreateGiftCardTemplateDto } from './dto/create-gift-card-template.dto';
 import { UpdateGiftCardTemplateDto } from './dto/update-gift-card-template.dto';
@@ -39,28 +41,30 @@ export class GiftCardTemplatesController {
   @Post()
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.CREATED)
   create(
     @Body() dto: CreateGiftCardTemplateDto,
     @Request() req,
   ): Promise<GiftCardTemplate> {
-    return this.service.create(dto, req.user.id);
+    return this.service.create(dto, req.user.id, req.tenantId);
   }
 
   @Get()
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @ApiOkResponse({ type: InfinityPaginationResponse(GiftCardTemplate) })
   @HttpCode(HttpStatus.OK)
   async findAll(
     @Query() query: QueryGiftCardTemplateDto,
+    @Req() req,
   ): Promise<InfinityPaginationResponseDto<GiftCardTemplate>> {
     const page = query?.page ?? 1;
     const limit = Math.min(query?.limit ?? 10, 50);
     return infinityPagination(
       await this.service.findManyWithPagination({
+        tenantId: req.tenantId,
         sortOptions: query?.sort,
         paginationOptions: { page, limit },
       }),
@@ -70,8 +74,12 @@ export class GiftCardTemplatesController {
 
   @Get('active')
   @HttpCode(HttpStatus.OK)
-  findActive(): Promise<GiftCardTemplate[]> {
-    return this.service.findActive();
+  findActive(
+    @Query('tenantId') queryTenantId: string,
+    @Req() req,
+  ): Promise<GiftCardTemplate[]> {
+    const tenantId = queryTenantId || req.tenantId;
+    return this.service.findActive(tenantId);
   }
 
   @Get('public/:id')
@@ -83,7 +91,7 @@ export class GiftCardTemplatesController {
   @Get(':id')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   findOne(@Param('id') id: string): Promise<GiftCardTemplate | null> {
     return this.service.findById(id);
@@ -92,7 +100,7 @@ export class GiftCardTemplatesController {
   @Patch(':id')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   update(
     @Param('id') id: string,
@@ -104,7 +112,7 @@ export class GiftCardTemplatesController {
   @Delete(':id')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id') id: string): Promise<void> {
     return this.service.softDelete(id);

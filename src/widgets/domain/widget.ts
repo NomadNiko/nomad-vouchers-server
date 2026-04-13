@@ -33,11 +33,26 @@ export class WidgetCustomization {
 
   @ApiPropertyOptional()
   titleDisplay?: string;
+
+  @ApiPropertyOptional()
+  disclaimerRedemptionWebsite?: string;
+
+  @ApiPropertyOptional()
+  disclaimerRedemptionEmail?: string;
+
+  @ApiPropertyOptional()
+  disclaimerRedemptionPhone?: string;
+
+  @ApiPropertyOptional()
+  disclaimerNoCashValue?: boolean;
 }
 
 export class Widget {
   @ApiProperty({ type: String })
   id: string;
+
+  @ApiProperty({ type: String })
+  tenantId: string;
 
   @ApiProperty({ example: 'Main Website Widget' })
   name: string;

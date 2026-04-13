@@ -16,9 +16,14 @@ export class WidgetsService {
     private readonly configService: ConfigService<AllConfigType>,
   ) {}
 
-  create(dto: CreateWidgetDto, userId: string): Promise<Widget> {
+  create(
+    dto: CreateWidgetDto,
+    userId: string,
+    tenantId: string,
+  ): Promise<Widget> {
     const apiKey = `wgt_${randomBytes(16).toString('hex')}`;
     return this.repository.create({
+      tenantId,
       name: dto.name,
       templateId: dto.templateId,
       apiKey,
@@ -31,6 +36,7 @@ export class WidgetsService {
   }
 
   findManyWithPagination(params: {
+    tenantId: string;
     paginationOptions: IPaginationOptions;
   }): Promise<Widget[]> {
     return this.repository.findManyWithPagination(params);
@@ -72,20 +78,20 @@ export class WidgetsService {
   if (window.GiftCardWidgetLoaded_${apiKey.replace(/[^a-zA-Z0-9]/g, '_')}) return;
   window.GiftCardWidgetLoaded_${apiKey.replace(/[^a-zA-Z0-9]/g, '_')} = true;
 
-  const CONFIG = {
+  var CONFIG = {
     apiKey: "${apiKey}",
     appUrl: "${frontendDomain}"
   };
 
   function createWidget() {
-    const container = document.getElementById('gift-card-widget-${apiKey}');
+    var container = document.getElementById('gift-card-widget-${apiKey}');
     if (!container) {
-      console.error('Gift voucher widget container not found. Add <div id="gift-card-widget-${apiKey}"></div> to your page.');
+      console.error('Gift voucher widget container not found.');
       return;
     }
 
-    const iframe = document.createElement('iframe');
-    var widgetUrl = \`\${CONFIG.appUrl}/widget/\${CONFIG.apiKey}\`;
+    var iframe = document.createElement('iframe');
+    var widgetUrl = CONFIG.appUrl + '/widget/' + CONFIG.apiKey;
     var urlParams = new URLSearchParams(window.location.search);
     var sessionId = urlParams.get('session_id');
     if (sessionId) {
@@ -99,7 +105,7 @@ export class WidgetsService {
 
     container.appendChild(iframe);
 
-    window.addEventListener('message', (event) => {
+    window.addEventListener('message', function(event) {
       if (event.data && event.data.type === 'GIFTCARD_WIDGET_RESIZE') {
         iframe.style.height = event.data.height + 'px';
       }

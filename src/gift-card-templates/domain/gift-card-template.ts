@@ -53,6 +53,9 @@ export class GiftCardTemplate {
   @ApiProperty({ type: String })
   id: string;
 
+  @ApiProperty({ type: String })
+  tenantId: string;
+
   @ApiProperty({ type: String, example: 'Holiday Special' })
   name: string;
 

@@ -26,14 +26,16 @@ export class GiftCardTemplatesDocumentRepository
   }
 
   async findManyWithPagination({
+    tenantId,
     sortOptions,
     paginationOptions,
   }: {
+    tenantId: string;
     sortOptions?: SortGiftCardTemplateDto[] | null;
     paginationOptions: IPaginationOptions;
   }): Promise<GiftCardTemplate[]> {
     const results = await this.model
-      .find({ deletedAt: null })
+      .find({ tenantId, deletedAt: null })
       .sort(
         sortOptions?.reduce(
           (acc, sort) => ({
@@ -57,9 +59,9 @@ export class GiftCardTemplatesDocumentRepository
     return result ? GiftCardTemplateMapper.toDomain(result) : null;
   }
 
-  async findActive(): Promise<GiftCardTemplate[]> {
+  async findActive(tenantId: string): Promise<GiftCardTemplate[]> {
     const results = await this.model
-      .find({ isActive: true, deletedAt: null })
+      .find({ tenantId, isActive: true, deletedAt: null })
       .sort({ createdAt: -1 });
     return results.map(GiftCardTemplateMapper.toDomain);
   }

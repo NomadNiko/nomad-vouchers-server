@@ -38,6 +38,18 @@ export class WidgetCustomizationSchema {
 
   @Prop()
   titleDisplay?: string;
+
+  @Prop()
+  disclaimerRedemptionWebsite?: string;
+
+  @Prop()
+  disclaimerRedemptionEmail?: string;
+
+  @Prop()
+  disclaimerRedemptionPhone?: string;
+
+  @Prop()
+  disclaimerNoCashValue?: boolean;
 }
 
 export const WidgetCustomizationSchemaDefinition = SchemaFactory.createForClass(
@@ -49,6 +61,9 @@ export const WidgetCustomizationSchemaDefinition = SchemaFactory.createForClass(
   toJSON: { virtuals: true, getters: true },
 })
 export class WidgetSchemaClass extends EntityDocumentHelper {
+  @Prop({ required: true, index: true })
+  tenantId: string;
+
   @Prop({ required: true })
   name: string;
 

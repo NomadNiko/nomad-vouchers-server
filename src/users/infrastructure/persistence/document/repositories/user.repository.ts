@@ -28,16 +28,21 @@ export class UsersDocumentRepository implements UserRepository {
     filterOptions,
     sortOptions,
     paginationOptions,
+    userIds,
   }: {
     filterOptions?: FilterUserDto | null;
     sortOptions?: SortUserDto[] | null;
     paginationOptions: IPaginationOptions;
+    userIds?: string[];
   }): Promise<User[]> {
     const where: FilterQuery<UserSchemaClass> = {};
     if (filterOptions?.roles?.length) {
       where['role._id'] = {
         $in: filterOptions.roles.map((role) => role.id.toString()),
       };
+    }
+    if (userIds) {
+      where._id = { $in: userIds };
     }
 
     const userObjects = await this.usersModel

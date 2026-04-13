@@ -28,6 +28,8 @@ import { Session } from '../session/domain/session';
 import { SessionService } from '../session/session.service';
 import { StatusEnum } from '../statuses/statuses.enum';
 import { User } from '../users/domain/user';
+import { UserTenantAccessService } from '../user-tenant-access/user-tenant-access.service';
+import { TenantsService } from '../tenants/tenants.service';
 
 @Injectable()
 export class AuthService {
@@ -37,6 +39,8 @@ export class AuthService {
     private sessionService: SessionService,
     private mailService: MailService,
     private configService: ConfigService<AllConfigType>,
+    private userTenantAccessService: UserTenantAccessService,
+    private tenantsService: TenantsService,
   ) {}
 
   async validateLogin(loginDto: AuthEmailLoginDto): Promise<LoginResponseDto> {
@@ -100,11 +104,14 @@ export class AuthService {
       hash,
     });
 
+    const tenants = await this.getUserTenants(String(user.id), user.role);
+
     return {
       refreshToken,
       token,
       tokenExpires,
       user,
+      tenants,
     };
   }
 
@@ -391,8 +398,57 @@ export class AuthService {
     await this.usersService.update(user.id, user);
   }
 
-  async me(userJwtPayload: JwtPayloadType): Promise<NullableType<User>> {
-    return this.usersService.findById(userJwtPayload.id);
+  async me(userJwtPayload: JwtPayloadType): Promise<NullableType<any>> {
+    const user = await this.usersService.findById(userJwtPayload.id);
+    if (!user) return null;
+
+    const tenants = await this.getUserTenants(String(user.id), user.role);
+    return { ...user, tenants };
+  }
+
+  private async getUserTenants(
+    userId: string,
+    role?: User['role'],
+  ): Promise<
+    Array<{
+      tenantId: string;
+      tenantName: string;
+      tenantSlug: string;
+      role: string;
+    }>
+  > {
+    // SuperAdmins get all tenants
+    if (String(role?.id) === String(RoleEnum.superAdmin)) {
+      const allTenants = await this.tenantsService.findAll();
+      return allTenants.map((t) => ({
+        tenantId: t.id,
+        tenantName: t.name,
+        tenantSlug: t.slug,
+        role: 'admin',
+      }));
+    }
+
+    const accessList = await this.userTenantAccessService.findByUserId(userId);
+    const results: Array<{
+      tenantId: string;
+      tenantName: string;
+      tenantSlug: string;
+      role: string;
+    }> = [];
+
+    for (const access of accessList) {
+      const tenant = await this.tenantsService.findById(access.tenantId);
+      if (tenant && tenant.isActive) {
+        results.push({
+          tenantId: tenant.id,
+          tenantName: tenant.name,
+          tenantSlug: tenant.slug,
+          role: access.role,
+        });
+      }
+    }
+
+    return results;
   }
 
   async update(

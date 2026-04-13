@@ -24,10 +24,12 @@ export class GiftCardsDocumentRepository implements GiftCardRepository {
   }
 
   async findManyWithPagination({
+    tenantId,
     filterOptions,
     sortOptions,
     paginationOptions,
   }: {
+    tenantId: string;
     filterOptions?: {
       status?: string;
       templateId?: string;
@@ -36,7 +38,7 @@ export class GiftCardsDocumentRepository implements GiftCardRepository {
     sortOptions?: SortGiftCardDto[] | null;
     paginationOptions: IPaginationOptions;
   }): Promise<GiftCard[]> {
-    const where: FilterQuery<GiftCardSchemaClass> = {};
+    const where: FilterQuery<GiftCardSchemaClass> = { tenantId };
     if (filterOptions?.status) where.status = filterOptions.status;
     if (filterOptions?.templateId) where.templateId = filterOptions.templateId;
     if (filterOptions?.isArchived === true) {
@@ -73,12 +75,12 @@ export class GiftCardsDocumentRepository implements GiftCardRepository {
     return result ? GiftCardMapper.toDomain(result) : null;
   }
 
-  async findByEmail(email: string): Promise<GiftCard[]> {
-    const results = await this.model
-      .find({
-        $or: [{ purchaserEmail: email }, { recipientEmail: email }],
-      })
-      .sort({ purchaseDate: -1 });
+  async findByEmail(email: string, tenantId?: string): Promise<GiftCard[]> {
+    const where: FilterQuery<GiftCardSchemaClass> = {
+      $or: [{ purchaserEmail: email }, { recipientEmail: email }],
+    };
+    if (tenantId) where.tenantId = tenantId;
+    const results = await this.model.find(where).sort({ purchaseDate: -1 });
     return results.map(GiftCardMapper.toDomain);
   }
 

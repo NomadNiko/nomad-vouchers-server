@@ -14,10 +14,12 @@ export abstract class UserRepository {
     filterOptions,
     sortOptions,
     paginationOptions,
+    userIds,
   }: {
     filterOptions?: FilterUserDto | null;
     sortOptions?: SortUserDto[] | null;
     paginationOptions: IPaginationOptions;
+    userIds?: string[];
   }): Promise<User[]>;
 
   abstract findById(id: User['id']): Promise<NullableType<User>>;

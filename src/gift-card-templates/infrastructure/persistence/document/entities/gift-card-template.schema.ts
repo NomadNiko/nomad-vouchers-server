@@ -37,6 +37,9 @@ export const CodePositionSchemaDefinition =
   toJSON: { virtuals: true, getters: true },
 })
 export class GiftCardTemplateSchemaClass extends EntityDocumentHelper {
+  @Prop({ required: true, index: true })
+  tenantId: string;
+
   @Prop({ required: true })
   name: string;
 

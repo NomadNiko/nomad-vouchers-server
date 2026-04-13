@@ -9,10 +9,8 @@ export abstract class GiftCardTemplateRepository {
     data: Omit<GiftCardTemplate, 'id' | 'createdAt' | 'updatedAt'>,
   ): Promise<GiftCardTemplate>;
 
-  abstract findManyWithPagination({
-    sortOptions,
-    paginationOptions,
-  }: {
+  abstract findManyWithPagination(params: {
+    tenantId: string;
     sortOptions?: SortGiftCardTemplateDto[] | null;
     paginationOptions: IPaginationOptions;
   }): Promise<GiftCardTemplate[]>;
@@ -21,7 +19,7 @@ export abstract class GiftCardTemplateRepository {
     id: GiftCardTemplate['id'],
   ): Promise<NullableType<GiftCardTemplate>>;
 
-  abstract findActive(): Promise<GiftCardTemplate[]>;
+  abstract findActive(tenantId: string): Promise<GiftCardTemplate[]>;
 
   abstract update(
     id: GiftCardTemplate['id'],

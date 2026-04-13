@@ -33,6 +33,9 @@ export class GiftCard {
   @ApiProperty({ type: String })
   id: string;
 
+  @ApiProperty({ type: String })
+  tenantId: string;
+
   @ApiProperty({ example: 'GC-ABCD-EFGH-JKLM' })
   code: string;
 

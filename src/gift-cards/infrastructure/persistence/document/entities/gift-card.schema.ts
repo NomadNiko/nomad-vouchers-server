@@ -42,6 +42,9 @@ export const RedemptionSchemaDefinition =
   toJSON: { virtuals: true, getters: true },
 })
 export class GiftCardSchemaClass extends EntityDocumentHelper {
+  @Prop({ required: true, index: true })
+  tenantId: string;
+
   @Prop({ required: true, unique: true, index: true })
   code: string;
 

@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { SettingsService } from '../settings/settings.service';
 import { GiftCardsService } from '../gift-cards/gift-cards.service';
+import { TenantsService } from '../tenants/tenants.service';
 import { SquarespacePayLink } from '../settings/domain/settings';
 
 @Injectable()
@@ -10,36 +11,53 @@ export class SquarespaceService implements OnModuleInit {
   private readonly baseUrl = 'https://api.squarespace.com/1.0';
   private interval: ReturnType<typeof setInterval> | null = null;
   private polling = false;
-  private apiKey = '';
-  private payLinks: SquarespacePayLink[] = [];
-  private lastCheck: Date = new Date();
 
   constructor(
     private readonly settingsService: SettingsService,
     private readonly giftCardsService: GiftCardsService,
+    private readonly tenantsService: TenantsService,
   ) {}
 
   async onModuleInit() {
-    await this.startPollingIfConfigured();
+    await this.startPolling();
   }
 
   @OnEvent('settings.updated')
   async restartPolling() {
     this.stopPolling();
-    await this.startPollingIfConfigured();
+    await this.startPolling();
   }
 
   private stopPolling() {
     if (this.interval) {
       clearInterval(this.interval);
       this.interval = null;
-      this.logger.log('Polling stopped');
     }
   }
 
-  private async startPollingIfConfigured() {
-    const settings = await this.settingsService.get();
+  private startPolling() {
+    // Poll every 30s, iterate all tenants with squarespace config
+    this.interval = setInterval(() => this.pollAllTenants(), 30_000);
+  }
 
+  private async pollAllTenants() {
+    if (this.polling) return;
+    this.polling = true;
+    try {
+      const tenants = await this.tenantsService.findAll();
+      for (const tenant of tenants) {
+        if (!tenant.isActive) continue;
+        await this.pollTenant(tenant.id).catch((err) =>
+          this.logger.error(`Poll failed for tenant ${tenant.slug}: ${err}`),
+        );
+      }
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  private async pollTenant(tenantId: string) {
+    const settings = await this.settingsService.get(tenantId);
     if (
       settings.paymentGateway !== 'squarespace' ||
       !settings.squarespaceApiKey ||
@@ -48,60 +66,36 @@ export class SquarespaceService implements OnModuleInit {
       return;
     }
 
-    this.apiKey = settings.squarespaceApiKey;
-    this.payLinks = settings.squarespacePayLinks;
-    this.lastCheck = settings.squarespaceLastPollAt || new Date();
+    const apiKey = settings.squarespaceApiKey;
+    const payLinks = settings.squarespacePayLinks;
+    const lastCheck = settings.squarespaceLastPollAt || new Date();
+    const now = new Date();
 
-    const intervalSec = settings.squarespacePollingInterval || 30;
-    this.logger.log(
-      `Starting polling (${intervalSec}s interval, ${this.payLinks.length} pay link(s))`,
+    const orders = await this.fetchOrders(
+      apiKey,
+      lastCheck.toISOString(),
+      now.toISOString(),
     );
 
-    this.interval = setInterval(() => this.poll(), intervalSec * 1000);
-  }
-
-  private async poll() {
-    if (this.polling) return;
-    this.polling = true;
-    try {
-      const now = new Date();
-      const orders = await this.fetchOrders(
-        this.lastCheck.toISOString(),
-        now.toISOString(),
-      );
-
-      if (orders.length > 0) {
-        this.logger.log(`Found ${orders.length} order(s) to process`);
-      }
-
-      for (const order of orders) {
-        await this.processOrder(order);
-      }
-
-      this.lastCheck = now;
-      await this.settingsService.updateLastPollAt(now).catch(() => {});
-    } catch (err) {
-      this.logger.error(`Poll failed: ${err}`);
-    } finally {
-      this.polling = false;
+    for (const order of orders) {
+      await this.processOrder(order, tenantId, payLinks);
     }
+
+    await this.settingsService.updateLastPollAt(tenantId, now).catch(() => {});
   }
 
-  private async processOrder(order: any) {
+  private async processOrder(
+    order: any,
+    tenantId: string,
+    payLinks: SquarespacePayLink[],
+  ) {
     for (const lineItem of order.lineItems || []) {
-      const payLink = this.payLinks.find(
+      const payLink = payLinks.find(
         (pl) => pl.productName === lineItem.productName,
       );
-      if (!payLink) {
-        this.logger.warn(
-          `Order #${order.orderNumber}: no pay link match for product "${lineItem.productName}"`,
-        );
-        continue;
-      }
+      if (!payLink) continue;
 
       const compositeId = `${order.id}:${lineItem.id}`;
-
-      // Deduplication
       const existing =
         await this.giftCardsService.findBySquarespaceOrderId(compositeId);
       if (existing) continue;
@@ -116,7 +110,7 @@ export class SquarespaceService implements OnModuleInit {
         : '';
 
       try {
-        const giftCard = await this.giftCardsService.purchase(
+        await this.giftCardsService.purchase(
           {
             templateId: payLink.templateId,
             originalAmount: amount,
@@ -125,21 +119,23 @@ export class SquarespaceService implements OnModuleInit {
             recipientEmail: order.customerEmail || '',
             recipientName: purchaserName || 'Squarespace Customer',
           },
-          undefined, // stripeSessionId
-          compositeId, // squarespaceOrderId
-        );
-        this.logger.log(
-          `Created gift card ${giftCard.code} (£${amount}) from order #${order.orderNumber}`,
+          tenantId,
+          undefined,
+          compositeId,
         );
       } catch (err) {
         this.logger.error(
-          `Failed to create gift card for order #${order.orderNumber} lineItem ${lineItem.id}: ${err}`,
+          `Failed to create gift card for order #${order.orderNumber}: ${err}`,
         );
       }
     }
   }
 
-  private async fetchOrders(after: string, before: string): Promise<any[]> {
+  private async fetchOrders(
+    apiKey: string,
+    after: string,
+    before: string,
+  ): Promise<any[]> {
     const allOrders: any[] = [];
     let cursor: string | null = null;
 
@@ -149,7 +145,7 @@ export class SquarespaceService implements OnModuleInit {
 
       const res = await fetch(url, {
         headers: {
-          Authorization: `Bearer ${this.apiKey}`,
+          Authorization: `Bearer ${apiKey}`,
           'User-Agent': 'GiftCardServer',
         },
       });

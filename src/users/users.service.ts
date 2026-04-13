@@ -132,15 +132,18 @@ export class UsersService {
     filterOptions,
     sortOptions,
     paginationOptions,
+    userIds,
   }: {
     filterOptions?: FilterUserDto | null;
     sortOptions?: SortUserDto[] | null;
     paginationOptions: IPaginationOptions;
+    userIds?: string[];
   }): Promise<User[]> {
     return this.usersRepository.findManyWithPagination({
       filterOptions,
       sortOptions,
       paginationOptions,
+      userIds,
     });
   }
 

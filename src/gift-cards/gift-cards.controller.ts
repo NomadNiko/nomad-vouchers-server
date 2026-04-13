@@ -20,6 +20,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../roles/roles.guard';
 import { Roles } from '../roles/roles.decorator';
 import { RoleEnum } from '../roles/roles.enum';
+import { TenantGuard } from '../tenants/tenant.guard';
 import { GiftCardsService } from './gift-cards.service';
 import { CreateGiftCardDto } from './dto/create-gift-card.dto';
 import { RedeemGiftCardDto } from './dto/redeem-gift-card.dto';
@@ -50,16 +51,22 @@ export class GiftCardsController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  purchase(@Body() dto: CreateGiftCardDto): Promise<GiftCard> {
-    return this.service.purchase(dto);
+  async purchase(@Body() dto: CreateGiftCardDto, @Req() req) {
+    // Resolve tenantId from template for public purchases
+    const tenantId =
+      req.tenantId || (await this.resolveTemplateTenant(dto.templateId));
+    return this.service.purchase(dto, tenantId);
   }
 
   @Post('create-checkout-session')
   @HttpCode(HttpStatus.OK)
   async createCheckoutSession(
     @Body() dto: CreateGiftCardDto & { successUrl: string; cancelUrl: string },
+    @Req() req,
   ) {
-    const settings = await this.settingsService.get();
+    const tenantId =
+      req.tenantId || (await this.resolveTemplateTenant(dto.templateId));
+    const settings = await this.settingsService.get(tenantId);
     const template = await this.templatesService.findById(dto.templateId);
     const adminFee =
       template?.adminFeeType === 'fixed'
@@ -67,11 +74,12 @@ export class GiftCardsController {
         : template?.adminFeeType === 'percentage'
           ? Math.round(dto.originalAmount * (template.adminFeeValue || 0)) / 100
           : 0;
-    const session = await this.stripeService.createCheckoutSession({
+    const session = await this.stripeService.createCheckoutSession(tenantId, {
       amount: dto.originalAmount,
       adminFee,
       currency: settings.currency,
       metadata: {
+        tenantId,
         templateId: dto.templateId,
         widgetId: dto.widgetId || '',
         originalAmount: String(dto.originalAmount),
@@ -90,11 +98,15 @@ export class GiftCardsController {
 
   @Post('notify-purchase')
   @HttpCode(HttpStatus.OK)
-  async notifyPurchase(@Body() dto: { stripeSessionId: string }) {
-    const meta = await this.stripeService.retrieveSessionMetadata(
+  async notifyPurchase(
+    @Body() dto: { stripeSessionId: string; tenantId: string },
+  ) {
+    const meta = await this.stripeService.retrieveSessionMetadataForTenant(
+      dto.tenantId,
       dto.stripeSessionId,
     );
-    await this.service.sendStaffNotification({
+    const tenantId = meta.tenantId || dto.tenantId;
+    await this.service.sendStaffNotification(tenantId, {
       amount: parseFloat(meta.originalAmount),
       purchaserName: meta.purchaserName,
       purchaserEmail: meta.purchaserEmail,
@@ -112,7 +124,16 @@ export class GiftCardsController {
     if (!req.rawBody) {
       throw new BadRequestException('Missing raw body');
     }
+    // Parse the raw JSON to get tenantId from metadata before verification
+    const rawJson = JSON.parse(req.rawBody.toString());
+    const meta = rawJson?.data?.object?.metadata;
+    const tenantId = meta?.tenantId;
+    if (!tenantId) {
+      throw new BadRequestException('Missing tenantId in webhook metadata');
+    }
+
     const event = await this.stripeService.constructWebhookEvent(
+      tenantId,
       req.rawBody,
       signature,
     );
@@ -131,6 +152,7 @@ export class GiftCardsController {
             recipientName: meta.recipientName || undefined,
             notes: meta.notes || undefined,
           },
+          meta.tenantId,
           session.id,
         );
       }
@@ -149,16 +171,18 @@ export class GiftCardsController {
   @Get()
   @ApiBearerAuth()
   @Roles(RoleEnum.admin, RoleEnum.staff)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @ApiOkResponse({ type: InfinityPaginationResponse(GiftCard) })
   @HttpCode(HttpStatus.OK)
   async findAll(
     @Query() query: QueryGiftCardDto,
+    @Req() req,
   ): Promise<InfinityPaginationResponseDto<GiftCard>> {
     const page = query?.page ?? 1;
     const limit = Math.min(query?.limit ?? 10, 50);
     return infinityPagination(
       await this.service.findManyWithPagination({
+        tenantId: req.tenantId,
         filterOptions: {
           status: query?.status,
           templateId: query?.templateId,
@@ -174,7 +198,7 @@ export class GiftCardsController {
   @Get(':id')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin, RoleEnum.staff)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   findOne(@Param('id') id: string): Promise<GiftCard | null> {
     return this.service.findById(id);
@@ -188,14 +212,17 @@ export class GiftCardsController {
 
   @Get('email/:email')
   @HttpCode(HttpStatus.OK)
-  findByEmail(@Param('email') email: string): Promise<GiftCard[]> {
-    return this.service.findByEmail(email);
+  findByEmail(
+    @Param('email') email: string,
+    @Query('tenantId') tenantId?: string,
+  ): Promise<GiftCard[]> {
+    return this.service.findByEmail(email, tenantId);
   }
 
   @Post(':id/redeem')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin, RoleEnum.staff)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   redeem(
     @Param('id') id: string,
@@ -208,7 +235,7 @@ export class GiftCardsController {
   @Patch(':id/cancel')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin, RoleEnum.staff)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   cancel(@Param('id') id: string): Promise<GiftCard | null> {
     return this.service.cancel(id);
@@ -217,7 +244,7 @@ export class GiftCardsController {
   @Post(':id/resend-email')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin, RoleEnum.staff)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   async resendEmail(@Param('id') id: string) {
     await this.service.resendEmail(id);
@@ -227,7 +254,7 @@ export class GiftCardsController {
   @Patch(':id/archive')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   archive(@Param('id') id: string): Promise<GiftCard | null> {
     return this.service.archive(id);
@@ -236,7 +263,7 @@ export class GiftCardsController {
   @Patch(':id/unarchive')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   unarchive(@Param('id') id: string): Promise<GiftCard | null> {
     return this.service.unarchive(id);
@@ -245,7 +272,7 @@ export class GiftCardsController {
   @Post(':id/unredeem')
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
   unredeem(
     @Param('id') id: string,
@@ -253,5 +280,13 @@ export class GiftCardsController {
     @Request() req,
   ): Promise<GiftCard> {
     return this.service.unredeem(id, dto.redemptionId, req.user.id);
+  }
+
+  private async resolveTemplateTenant(templateId: string): Promise<string> {
+    const template = await this.templatesService.findById(templateId);
+    if (!template?.tenantId) {
+      throw new BadRequestException('Cannot resolve tenant from template');
+    }
+    return template.tenantId;
   }
 }

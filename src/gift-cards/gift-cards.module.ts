@@ -6,6 +6,8 @@ import { MailModule } from '../mail/mail.module';
 import { GiftCardTemplatesModule } from '../gift-card-templates/gift-card-templates.module';
 import { SettingsModule } from '../settings/settings.module';
 import { StripeModule } from '../stripe/stripe.module';
+import { UserTenantAccessModule } from '../user-tenant-access/user-tenant-access.module';
+import { TenantGuard } from '../tenants/tenant.guard';
 
 @Module({
   imports: [
@@ -14,9 +16,10 @@ import { StripeModule } from '../stripe/stripe.module';
     GiftCardTemplatesModule,
     SettingsModule,
     StripeModule,
+    UserTenantAccessModule,
   ],
   controllers: [GiftCardsController],
-  providers: [GiftCardsService],
+  providers: [GiftCardsService, TenantGuard],
   exports: [GiftCardsService],
 })
 export class GiftCardsModule {}

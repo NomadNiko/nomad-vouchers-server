@@ -8,6 +8,7 @@ export abstract class WidgetRepository {
   ): Promise<Widget>;
 
   abstract findManyWithPagination(params: {
+    tenantId: string;
     paginationOptions: IPaginationOptions;
   }): Promise<Widget[]>;
 

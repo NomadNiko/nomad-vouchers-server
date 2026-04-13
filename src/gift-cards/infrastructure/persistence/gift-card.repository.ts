@@ -9,6 +9,7 @@ export abstract class GiftCardRepository {
   ): Promise<GiftCard>;
 
   abstract findManyWithPagination(params: {
+    tenantId: string;
     filterOptions?: {
       status?: string;
       templateId?: string;
@@ -22,7 +23,7 @@ export abstract class GiftCardRepository {
 
   abstract findByCode(code: string): Promise<NullableType<GiftCard>>;
 
-  abstract findByEmail(email: string): Promise<GiftCard[]>;
+  abstract findByEmail(email: string, tenantId?: string): Promise<GiftCard[]>;
 
   abstract findByStripeSessionId(
     sessionId: string,

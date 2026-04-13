@@ -8,6 +8,7 @@ export class GiftCardTemplateMapper {
   static toDomain(raw: GiftCardTemplateSchemaClass): GiftCardTemplate {
     const domain = new GiftCardTemplate();
     domain.id = raw._id.toString();
+    domain.tenantId = raw.tenantId;
     domain.name = raw.name;
     domain.description = raw.description;
     domain.image = raw.image;
@@ -47,6 +48,7 @@ export class GiftCardTemplateMapper {
       persistence._id = domain.id;
     }
     persistence.name = domain.name;
+    persistence.tenantId = domain.tenantId;
     persistence.description = domain.description;
     persistence.image = domain.image;
     persistence.codePosition = domain.codePosition;

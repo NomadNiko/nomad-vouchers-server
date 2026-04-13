@@ -42,6 +42,7 @@ export class GiftCardsService {
 
   async purchase(
     dto: CreateGiftCardDto,
+    tenantId: string,
     stripeSessionId?: string,
     squarespaceOrderId?: string,
   ): Promise<GiftCard> {
@@ -54,6 +55,7 @@ export class GiftCardsService {
     } while (!(await this.repository.isCodeUnique(code)));
 
     const giftCard = await this.repository.create({
+      tenantId,
       code,
       templateId: dto.templateId,
       widgetId: dto.widgetId,
@@ -71,11 +73,9 @@ export class GiftCardsService {
       squarespaceOrderId,
     });
 
-    const settings = await this.settingsService.get();
+    const settings = await this.settingsService.get(tenantId);
     const currencySymbol = CURRENCY_SYMBOLS[settings.currency] || '£';
     const bcc = settings.notificationEmails || [];
-
-    // Look up template for email visual — already fetched above
 
     const emailData = {
       code: giftCard.code,
@@ -91,12 +91,10 @@ export class GiftCardsService {
       qrPosition: template?.qrPosition,
     };
 
-    // Send email to purchaser
     await this.mailService
       .giftCardPurchase({ to: dto.purchaserEmail, data: emailData })
       .catch(() => {});
 
-    // If there's a separate recipient, email them too
     if (dto.recipientEmail && dto.recipientEmail !== dto.purchaserEmail) {
       await this.mailService
         .giftCardPurchase(
@@ -107,7 +105,6 @@ export class GiftCardsService {
         .catch(() => {});
     }
 
-    // Forward the voucher email to the notification list so staff can confirm it was issued
     if (bcc.length) {
       await this.mailService
         .giftCardPurchase({ to: bcc.join(','), data: emailData })
@@ -117,13 +114,16 @@ export class GiftCardsService {
     return giftCard;
   }
 
-  async sendStaffNotification(data: {
-    amount: number;
-    purchaserName: string;
-    purchaserEmail: string;
-    recipientName?: string;
-  }): Promise<void> {
-    const settings = await this.settingsService.get();
+  async sendStaffNotification(
+    tenantId: string,
+    data: {
+      amount: number;
+      purchaserName: string;
+      purchaserEmail: string;
+      recipientName?: string;
+    },
+  ): Promise<void> {
+    const settings = await this.settingsService.get(tenantId);
     const bcc = settings.notificationEmails || [];
     if (!bcc.length) return;
     const currencySymbol = CURRENCY_SYMBOLS[settings.currency] || '£';
@@ -149,6 +149,7 @@ export class GiftCardsService {
   }
 
   findManyWithPagination(params: {
+    tenantId: string;
     filterOptions?: {
       status?: string;
       templateId?: string;
@@ -172,8 +173,8 @@ export class GiftCardsService {
     return giftCard;
   }
 
-  async findByEmail(email: string): Promise<GiftCard[]> {
-    const cards = await this.repository.findByEmail(email);
+  async findByEmail(email: string, tenantId?: string): Promise<GiftCard[]> {
+    const cards = await this.repository.findByEmail(email, tenantId);
     for (const card of cards) {
       await this.checkExpiration(card);
     }
@@ -225,7 +226,6 @@ export class GiftCardsService {
       });
     }
 
-    // Look up template to determine redemption type and expiration
     const template = await this.templatesService.findById(giftCard.templateId);
 
     const expDate = getEffectiveExpiration(template, giftCard.purchaseDate);
@@ -294,7 +294,7 @@ export class GiftCardsService {
       });
     }
     const template = await this.templatesService.findById(giftCard.templateId);
-    const settings = await this.settingsService.get();
+    const settings = await this.settingsService.get(giftCard.tenantId);
     const currencySymbol = CURRENCY_SYMBOLS[settings.currency] || '£';
 
     const emailData = {

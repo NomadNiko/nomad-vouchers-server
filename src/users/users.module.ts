@@ -1,7 +1,4 @@
-import {
-  // common
-  Module,
-} from '@nestjs/common';
+import { Module } from '@nestjs/common';
 
 import { UsersController } from './users.controller';
 
@@ -11,6 +8,9 @@ import { RelationalUserPersistenceModule } from './infrastructure/persistence/re
 import { DatabaseConfig } from '../database/config/database-config.type';
 import databaseConfig from '../database/config/database.config';
 import { FilesModule } from '../files/files.module';
+import { UserTenantAccessModule } from '../user-tenant-access/user-tenant-access.module';
+import { TenantsModule } from '../tenants/tenants.module';
+import { TenantGuard } from '../tenants/tenant.guard';
 
 // <database-block>
 const infrastructurePersistenceModule = (databaseConfig() as DatabaseConfig)
@@ -21,12 +21,13 @@ const infrastructurePersistenceModule = (databaseConfig() as DatabaseConfig)
 
 @Module({
   imports: [
-    // import modules, etc.
     infrastructurePersistenceModule,
     FilesModule,
+    UserTenantAccessModule,
+    TenantsModule,
   ],
   controllers: [UsersController],
-  providers: [UsersService],
+  providers: [UsersService, TenantGuard],
   exports: [UsersService, infrastructurePersistenceModule],
 })
 export class UsersModule {}

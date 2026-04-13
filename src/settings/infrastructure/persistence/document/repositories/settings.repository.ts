@@ -11,18 +11,18 @@ export class SettingsRepository {
     private readonly model: Model<SettingsSchemaClass>,
   ) {}
 
-  async get(): Promise<Settings> {
-    let doc = await this.model.findOne().exec();
+  async get(tenantId: string): Promise<Settings> {
+    let doc = await this.model.findOne({ tenantId }).exec();
     if (!doc) {
-      doc = await this.model.create({});
+      doc = await this.model.create({ tenantId });
     }
     return this.toDomain(doc);
   }
 
-  async update(data: Partial<Settings>): Promise<Settings> {
-    let doc = await this.model.findOne().exec();
+  async update(tenantId: string, data: Partial<Settings>): Promise<Settings> {
+    let doc = await this.model.findOne({ tenantId }).exec();
     if (!doc) {
-      doc = await this.model.create(data);
+      doc = await this.model.create({ ...data, tenantId });
     } else {
       // Map pay links domain → persistence (_id)
       const persist: any = { ...data };
@@ -43,6 +43,7 @@ export class SettingsRepository {
   private toDomain(raw: SettingsSchemaClass): Settings {
     const s = new Settings();
     s.id = raw._id.toString();
+    s.tenantId = raw.tenantId;
     s.currency = raw.currency as Settings['currency'];
     s.defaultRedemptionType =
       raw.defaultRedemptionType as Settings['defaultRedemptionType'];

@@ -1,5 +1,19 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { User } from '../../users/domain/user';
+
+export class TenantAccessDto {
+  @ApiProperty()
+  tenantId: string;
+
+  @ApiProperty()
+  tenantName: string;
+
+  @ApiProperty()
+  tenantSlug: string;
+
+  @ApiProperty()
+  role: string;
+}
 
 export class LoginResponseDto {
   @ApiProperty()
@@ -15,4 +29,7 @@ export class LoginResponseDto {
     type: () => User,
   })
   user: User;
+
+  @ApiPropertyOptional({ type: [TenantAccessDto] })
+  tenants?: TenantAccessDto[];
 }

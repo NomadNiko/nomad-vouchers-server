@@ -25,6 +25,9 @@ export const SquarespacePayLinkSchemaDefinition = SchemaFactory.createForClass(
 
 @Schema({ timestamps: true, toJSON: { virtuals: true, getters: true } })
 export class SettingsSchemaClass extends EntityDocumentHelper {
+  @Prop({ required: true, unique: true, index: true })
+  tenantId: string;
+
   @Prop({ default: 'GBP', enum: ['GBP', 'EUR', 'USD'] })
   currency: string;
 

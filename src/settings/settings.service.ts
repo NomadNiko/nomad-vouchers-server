@@ -18,11 +18,11 @@ export class SettingsService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  get(): Promise<Settings> {
-    return this.repository.get();
+  get(tenantId: string): Promise<Settings> {
+    return this.repository.get(tenantId);
   }
 
-  async update(dto: UpdateSettingsDto): Promise<Settings> {
+  async update(tenantId: string, dto: UpdateSettingsDto): Promise<Settings> {
     const { squarespacePayLinks: dtoPayLinks, ...rest } = dto;
     const data: Partial<Settings> = { ...rest };
     if (dtoPayLinks) {
@@ -35,17 +35,19 @@ export class SettingsService {
         return link;
       });
     }
-    const result = await this.repository.update(data);
+    const result = await this.repository.update(tenantId, data);
     this.eventEmitter.emit('settings.updated');
     return result;
   }
 
-  async updateLastPollAt(date: Date): Promise<void> {
-    await this.repository.update({ squarespaceLastPollAt: date } as any);
+  async updateLastPollAt(tenantId: string, date: Date): Promise<void> {
+    await this.repository.update(tenantId, {
+      squarespaceLastPollAt: date,
+    } as any);
   }
 
-  async getCurrencySymbol(): Promise<string> {
-    const settings = await this.get();
+  async getCurrencySymbol(tenantId: string): Promise<string> {
+    const settings = await this.get(tenantId);
     return CURRENCY_SYMBOLS[settings.currency] || '£';
   }
 }

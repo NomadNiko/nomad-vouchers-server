@@ -14,8 +14,10 @@ export class GiftCardTemplatesService {
   create(
     dto: CreateGiftCardTemplateDto,
     userId: string,
+    tenantId: string,
   ): Promise<GiftCardTemplate> {
     return this.repository.create({
+      tenantId,
       name: dto.name,
       description: dto.description || '',
       image: dto.image,
@@ -35,13 +37,16 @@ export class GiftCardTemplatesService {
   }
 
   findManyWithPagination({
+    tenantId,
     sortOptions,
     paginationOptions,
   }: {
+    tenantId: string;
     sortOptions?: SortGiftCardTemplateDto[] | null;
     paginationOptions: IPaginationOptions;
   }): Promise<GiftCardTemplate[]> {
     return this.repository.findManyWithPagination({
+      tenantId,
       sortOptions,
       paginationOptions,
     });
@@ -51,8 +56,8 @@ export class GiftCardTemplatesService {
     return this.repository.findById(id);
   }
 
-  findActive(): Promise<GiftCardTemplate[]> {
-    return this.repository.findActive();
+  findActive(tenantId: string): Promise<GiftCardTemplate[]> {
+    return this.repository.findActive(tenantId);
   }
 
   update(

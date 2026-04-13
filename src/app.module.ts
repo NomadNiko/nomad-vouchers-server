@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { UsersModule } from './users/users.module';
 import { FilesModule } from './files/files.module';
 import { AuthModule } from './auth/auth.module';
@@ -7,6 +7,7 @@ import { GiftCardsModule } from './gift-cards/gift-cards.module';
 import { WidgetsModule } from './widgets/widgets.module';
 import { SettingsModule } from './settings/settings.module';
 import { SquarespaceModule } from './squarespace/squarespace.module';
+import { TenantMiddleware } from './tenants/tenant.middleware';
 import databaseConfig from './database/config/database.config';
 import authConfig from './auth/config/auth.config';
 import appConfig from './config/app.config';
@@ -32,6 +33,9 @@ import { MailerModule } from './mailer/mailer.module';
 import { MongooseModule } from '@nestjs/mongoose';
 import { MongooseConfigService } from './database/mongoose-config.service';
 import { DatabaseConfig } from './database/config/database-config.type';
+
+import { TenantsModule } from './tenants/tenants.module';
+import { UserTenantAccessModule } from './user-tenant-access/user-tenant-access.module';
 
 // <database-block>
 const infrastructureDatabaseModule = (databaseConfig() as DatabaseConfig)
@@ -102,6 +106,12 @@ const infrastructureDatabaseModule = (databaseConfig() as DatabaseConfig)
     WidgetsModule,
     SettingsModule,
     SquarespaceModule,
+    TenantsModule,
+    UserTenantAccessModule,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(TenantMiddleware).forRoutes('*');
+  }
+}

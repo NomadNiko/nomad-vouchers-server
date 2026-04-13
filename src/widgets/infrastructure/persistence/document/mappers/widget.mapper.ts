@@ -5,6 +5,7 @@ export class WidgetMapper {
   static toDomain(raw: WidgetSchemaClass): Widget {
     const domain = new Widget();
     domain.id = raw._id.toString();
+    domain.tenantId = raw.tenantId;
     domain.name = raw.name;
     domain.templateId = raw.templateId;
     domain.apiKey = raw.apiKey;
@@ -28,6 +29,11 @@ export class WidgetMapper {
       c.headerText = raw.customization.headerText;
       c.footerText = raw.customization.footerText;
       c.titleDisplay = raw.customization.titleDisplay;
+      c.disclaimerRedemptionWebsite =
+        raw.customization.disclaimerRedemptionWebsite;
+      c.disclaimerRedemptionEmail = raw.customization.disclaimerRedemptionEmail;
+      c.disclaimerRedemptionPhone = raw.customization.disclaimerRedemptionPhone;
+      c.disclaimerNoCashValue = raw.customization.disclaimerNoCashValue;
       domain.customization = c;
     }
 
@@ -40,6 +46,7 @@ export class WidgetMapper {
       persistence._id = domain.id;
     }
     persistence.name = domain.name;
+    persistence.tenantId = domain.tenantId;
     persistence.templateId = domain.templateId;
     persistence.apiKey = domain.apiKey;
     persistence.allowedDomains = domain.allowedDomains;
