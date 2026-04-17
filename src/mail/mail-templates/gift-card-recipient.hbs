@@ -107,23 +107,38 @@
         <td
           style='padding:16px 20px;color:#666666;font-size:11px;line-height:1.6;border-top:1px solid #eeeeee'
         >
-          <p>All vouchers are valid for 12 months from the date of purchase.</p>
-          <p>Vouchers purchased online are subject to a 3.5% Transaction Fee.</p>
-          <p>To redeem a voucher, please make a reservation:<br />
-            Website:
-            <a
-              href='https://www.thehurstwood.com'
-              style='color:#00838f'
-            >www.thehurstwood.com</a><br />
-            Email:
-            <a
-              href='mailto:bookings@thehurstwood.com'
-              style='color:#00838f'
-            >bookings@thehurstwood.com</a><br />
-            Phone:
-            <a href='tel:+441825732257' style='color:#00838f'>+44 1825 732257</a></p>
-          <p style='font-weight:700;color:#333333'>THIS VOUCHER DOES NOT HAVE A
-            CASH VALUE.</p>
+          {{#if expirationMonths}}
+          <p>All vouchers are valid for {{expirationMonths}} months from the date of purchase.</p>
+          {{/if}}
+          {{#if adminFeeLabel}}
+          <p>Vouchers purchased online are subject to a {{adminFeeLabel}} Transaction Fee.</p>
+          {{/if}}
+          {{#if disclaimerWebsite}}
+          <p>To redeem a voucher, please contact us:<br />
+            {{#if disclaimerWebsite}}Website:
+            <a href='https://{{disclaimerWebsite}}' style='color:#00838f'>{{disclaimerWebsite}}</a><br />{{/if}}
+            {{#if disclaimerEmail}}Email:
+            <a href='mailto:{{disclaimerEmail}}' style='color:#00838f'>{{disclaimerEmail}}</a><br />{{/if}}
+            {{#if disclaimerPhone}}Phone:
+            <a href='tel:{{disclaimerPhone}}' style='color:#00838f'>{{disclaimerPhone}}</a>{{/if}}
+          </p>
+          {{else}}
+            {{#if disclaimerEmail}}
+            <p>To redeem a voucher, please contact us:<br />
+              Email: <a href='mailto:{{disclaimerEmail}}' style='color:#00838f'>{{disclaimerEmail}}</a>
+              {{#if disclaimerPhone}}<br />Phone: <a href='tel:{{disclaimerPhone}}' style='color:#00838f'>{{disclaimerPhone}}</a>{{/if}}
+            </p>
+            {{else}}
+              {{#if disclaimerPhone}}
+              <p>To redeem a voucher, please contact us:<br />
+                Phone: <a href='tel:{{disclaimerPhone}}' style='color:#00838f'>{{disclaimerPhone}}</a>
+              </p>
+              {{/if}}
+            {{/if}}
+          {{/if}}
+          {{#if disclaimerNoCashValue}}
+          <p style='font-weight:700;color:#333333'>THIS VOUCHER DOES NOT HAVE A CASH VALUE.</p>
+          {{/if}}
         </td>
       </tr>
       <tr>

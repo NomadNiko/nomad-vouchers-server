@@ -45,6 +45,15 @@ export class WidgetCustomization {
 
   @ApiPropertyOptional()
   disclaimerNoCashValue?: boolean;
+
+  @ApiPropertyOptional({ type: [Number], example: [25, 50, 75, 100, 150, 200] })
+  presetAmounts?: number[];
+
+  @ApiPropertyOptional({ default: true })
+  allowCustomAmount?: boolean;
+
+  @ApiPropertyOptional()
+  minimumCustomAmount?: number;
 }
 
 export class Widget {

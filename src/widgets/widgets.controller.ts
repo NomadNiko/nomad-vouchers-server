@@ -20,6 +20,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../roles/roles.guard';
 import { Roles } from '../roles/roles.decorator';
 import { RoleEnum } from '../roles/roles.enum';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TenantGuard } from '../tenants/tenant.guard';
 import { WidgetsService } from './widgets.service';
 import { CreateWidgetDto } from './dto/create-widget.dto';
@@ -37,15 +38,27 @@ import { infinityPagination } from '../utils/infinity-pagination';
   version: '1',
 })
 export class WidgetsController {
-  constructor(private readonly service: WidgetsService) {}
+  constructor(
+    private readonly service: WidgetsService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
 
   @Post()
   @ApiBearerAuth()
   @Roles(RoleEnum.admin)
   @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreateWidgetDto, @Request() req): Promise<Widget> {
-    return this.service.create(dto, req.user.id, req.tenantId);
+  async create(@Body() dto: CreateWidgetDto, @Request() req): Promise<Widget> {
+    const result = await this.service.create(dto, req.user.id, req.tenantId);
+    this.eventEmitter.emit('audit.widget.created', {
+      tenantId: req.tenantId,
+      userId: String(req.user?.id),
+      action: 'widget.created',
+      resourceType: 'widget',
+      resourceId: result.id,
+      details: { name: dto.name },
+    });
+    return result;
   }
 
   @Get()
@@ -104,11 +117,20 @@ export class WidgetsController {
   @Roles(RoleEnum.admin)
   @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
-  update(
+  async update(
     @Param('id') id: string,
     @Body() dto: UpdateWidgetDto,
+    @Req() req,
   ): Promise<Widget | null> {
-    return this.service.update(id, dto);
+    const result = await this.service.update(id, dto);
+    this.eventEmitter.emit('audit.widget.updated', {
+      tenantId: req.tenantId,
+      userId: String(req.user?.id),
+      action: 'widget.updated',
+      resourceType: 'widget',
+      resourceId: id,
+    });
+    return result;
   }
 
   @Delete(':id')
@@ -116,7 +138,14 @@ export class WidgetsController {
   @Roles(RoleEnum.admin)
   @UseGuards(AuthGuard('jwt'), TenantGuard, RolesGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id') id: string): Promise<void> {
-    return this.service.remove(id);
+  async remove(@Param('id') id: string, @Req() req): Promise<void> {
+    await this.service.remove(id);
+    this.eventEmitter.emit('audit.widget.deleted', {
+      tenantId: req.tenantId,
+      userId: String(req.user?.id),
+      action: 'widget.deleted',
+      resourceType: 'widget',
+      resourceId: id,
+    });
   }
 }

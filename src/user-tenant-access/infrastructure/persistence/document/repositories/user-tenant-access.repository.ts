@@ -23,6 +23,11 @@ export class UserTenantAccessDocumentRepository
     return UserTenantAccessMapper.toDomain(doc);
   }
 
+  async findById(id: string): Promise<NullableType<UserTenantAccess>> {
+    const doc = await this.model.findById(id).exec();
+    return doc ? UserTenantAccessMapper.toDomain(doc) : null;
+  }
+
   async findByUserId(userId: string): Promise<UserTenantAccess[]> {
     const docs = await this.model.find({ userId }).exec();
     return docs.map(UserTenantAccessMapper.toDomain);

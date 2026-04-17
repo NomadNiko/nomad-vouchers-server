@@ -71,7 +71,9 @@ export class GiftCardsDocumentRepository implements GiftCardRepository {
   }
 
   async findByCode(code: string): Promise<NullableType<GiftCard>> {
-    const result = await this.model.findOne({ code });
+    const result = await this.model.findOne({
+      code: { $regex: new RegExp(`^${code}$`, 'i') },
+    });
     return result ? GiftCardMapper.toDomain(result) : null;
   }
 
@@ -117,5 +119,32 @@ export class GiftCardsDocumentRepository implements GiftCardRepository {
   async isCodeUnique(code: string): Promise<boolean> {
     const count = await this.model.countDocuments({ code });
     return count === 0;
+  }
+
+  async findAllGlobal(params: {
+    page: number;
+    limit: number;
+  }): Promise<{ data: GiftCard[]; total: number }> {
+    const [docs, total] = await Promise.all([
+      this.model
+        .find()
+        .sort({ purchaseDate: -1 })
+        .skip((params.page - 1) * params.limit)
+        .limit(params.limit)
+        .exec(),
+      this.model.countDocuments().exec(),
+    ]);
+    return {
+      data: docs.map(GiftCardMapper.toDomain),
+      total,
+    };
+  }
+
+  async countByTenantIds(tenantIds: string[]): Promise<Map<string, number>> {
+    const results = await this.model.aggregate([
+      { $match: { tenantId: { $in: tenantIds } } },
+      { $group: { _id: '$tenantId', count: { $sum: 1 } } },
+    ]);
+    return new Map(results.map((r) => [r._id, r.count]));
   }
 }

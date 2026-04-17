@@ -16,11 +16,15 @@ import { ApiTags } from '@nestjs/swagger';
 import { SettingsService } from './settings.service';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
 import { Settings } from './domain/settings';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 @ApiTags('Settings')
 @Controller({ path: 'settings', version: '1' })
 export class SettingsController {
-  constructor(private readonly service: SettingsService) {}
+  constructor(
+    private readonly service: SettingsService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
 
   @Get()
   get(@Query('tenantId') queryTenantId: string, @Req() req): Promise<Settings> {
@@ -42,7 +46,18 @@ export class SettingsController {
   @Patch()
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(RoleEnum.admin, RoleEnum.superAdmin)
-  update(@Request() req, @Body() dto: UpdateSettingsDto): Promise<Settings> {
-    return this.service.update(req.tenantId, dto);
+  async update(
+    @Request() req,
+    @Body() dto: UpdateSettingsDto,
+  ): Promise<Settings> {
+    const result = await this.service.update(req.tenantId, dto);
+    this.eventEmitter.emit('audit.settings.updated', {
+      tenantId: req.tenantId,
+      userId: String(req.user?.id),
+      action: 'settings.updated',
+      resourceType: 'settings',
+      details: { changes: Object.keys(dto) },
+    });
+    return result;
   }
 }

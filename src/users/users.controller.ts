@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
@@ -53,6 +54,7 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly userTenantAccessService: UserTenantAccessService,
     private readonly tenantsService: TenantsService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   @ApiCreatedResponse({
@@ -83,6 +85,14 @@ export class UsersController {
         role: tenantRole as 'admin' | 'staff' | 'user',
       });
     }
+    this.eventEmitter.emit('audit.user.created', {
+      tenantId,
+      userId: String(req.user?.id),
+      action: 'user.created',
+      resourceType: 'user',
+      resourceId: String(user.id),
+      details: { email: user.email, role: createProfileDto.role?.id },
+    });
     return user;
   }
 
@@ -181,11 +191,21 @@ export class UsersController {
     type: String,
     required: true,
   })
-  update(
+  async update(
     @Param('id') id: User['id'],
     @Body() updateProfileDto: UpdateUserDto,
+    @Req() req,
   ): Promise<User | null> {
-    return this.usersService.update(id, updateProfileDto);
+    const result = await this.usersService.update(id, updateProfileDto);
+    this.eventEmitter.emit('audit.user.updated', {
+      tenantId: req.tenantId,
+      userId: String(req.user?.id),
+      action: 'user.updated',
+      resourceType: 'user',
+      resourceId: String(id),
+      details: { changes: Object.keys(updateProfileDto) },
+    });
+    return result;
   }
 
   @Delete(':id')
@@ -195,7 +215,14 @@ export class UsersController {
     required: true,
   })
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id') id: User['id']): Promise<void> {
-    return this.usersService.remove(id);
+  async remove(@Param('id') id: User['id'], @Req() req): Promise<void> {
+    await this.usersService.remove(id);
+    this.eventEmitter.emit('audit.user.deleted', {
+      tenantId: req.tenantId,
+      userId: String(req.user?.id),
+      action: 'user.deleted',
+      resourceType: 'user',
+      resourceId: String(id),
+    });
   }
 }

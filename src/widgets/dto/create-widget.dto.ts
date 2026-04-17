@@ -81,6 +81,18 @@ export class WidgetCustomizationDto {
   @ApiPropertyOptional()
   @IsOptional()
   disclaimerNoCashValue?: boolean;
+
+  @ApiPropertyOptional({ type: [Number] })
+  @IsOptional()
+  presetAmounts?: number[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  allowCustomAmount?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  minimumCustomAmount?: number;
 }
 
 export class CreateWidgetDto {

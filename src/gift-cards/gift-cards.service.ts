@@ -3,6 +3,7 @@ import {
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { GiftCardRepository } from './infrastructure/persistence/gift-card.repository';
 import { GiftCard, Redemption } from './domain/gift-card';
 import { CreateGiftCardDto } from './dto/create-gift-card.dto';
@@ -17,6 +18,8 @@ import { GiftCardTemplatesService } from '../gift-card-templates/gift-card-templ
 import { GiftCardTemplate } from '../gift-card-templates/domain/gift-card-template';
 import { SettingsService } from '../settings/settings.service';
 import { CURRENCY_SYMBOLS } from '../settings/settings.service';
+import { TenantsService } from '../tenants/tenants.service';
+import { WidgetsService } from '../widgets/widgets.service';
 
 function getEffectiveExpiration(
   template: GiftCardTemplate | null | undefined,
@@ -38,6 +41,9 @@ export class GiftCardsService {
     private readonly mailService: MailService,
     private readonly templatesService: GiftCardTemplatesService,
     private readonly settingsService: SettingsService,
+    private readonly tenantsService: TenantsService,
+    private readonly widgetsService: WidgetsService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async purchase(
@@ -45,6 +51,12 @@ export class GiftCardsService {
     tenantId: string,
     stripeSessionId?: string,
     squarespaceOrderId?: string,
+    stripeDetails?: {
+      paymentIntent?: string;
+      amountTotal?: number;
+      adminFeeCharged?: number;
+    },
+    userId?: string,
   ): Promise<GiftCard> {
     const template = await this.templatesService.findById(dto.templateId);
     const prefix = template?.codePrefix || 'GC';
@@ -70,12 +82,35 @@ export class GiftCardsService {
       redemptions: [],
       notes: dto.notes,
       stripeSessionId,
+      stripePaymentIntent: stripeDetails?.paymentIntent,
+      stripeAmountTotal: stripeDetails?.amountTotal,
+      adminFeeCharged: stripeDetails?.adminFeeCharged,
       squarespaceOrderId,
     });
 
     const settings = await this.settingsService.get(tenantId);
     const currencySymbol = CURRENCY_SYMBOLS[settings.currency] || '£';
     const bcc = settings.notificationEmails || [];
+    const tenant = await this.tenantsService.findById(tenantId);
+
+    // Look up widget disclaimer settings if purchased through a widget
+    let disclaimer: {
+      website?: string;
+      email?: string;
+      phone?: string;
+      noCashValue?: boolean;
+    } = {};
+    if (giftCard.widgetId) {
+      const widget = await this.widgetsService.findById(giftCard.widgetId);
+      if (widget?.customization) {
+        disclaimer = {
+          website: widget.customization.disclaimerRedemptionWebsite,
+          email: widget.customization.disclaimerRedemptionEmail,
+          phone: widget.customization.disclaimerRedemptionPhone,
+          noCashValue: widget.customization.disclaimerNoCashValue,
+        };
+      }
+    }
 
     const emailData = {
       code: giftCard.code,
@@ -89,6 +124,11 @@ export class GiftCardsService {
       templateImage: template?.image,
       codePosition: template?.codePosition,
       qrPosition: template?.qrPosition,
+      tenantName: tenant?.name,
+      adminFeeType: template?.adminFeeType,
+      adminFeeValue: template?.adminFeeValue,
+      expirationMonths: template?.expirationMonths,
+      disclaimer,
     };
 
     await this.mailService
@@ -111,6 +151,28 @@ export class GiftCardsService {
         .catch(() => {});
     }
 
+    const isGenerated = !stripeSessionId && !squarespaceOrderId;
+    const action = isGenerated ? 'gift-card.generated' : 'gift-card.purchased';
+    this.eventEmitter.emit(`audit.${action}`, {
+      tenantId,
+      tenantName: tenant?.name,
+      userId,
+      action,
+      resourceType: 'gift-card',
+      resourceId: giftCard.id,
+      details: {
+        code: giftCard.code,
+        amount: giftCard.originalAmount,
+        currencySymbol,
+        purchaserName: dto.purchaserName,
+        purchaserEmail: dto.purchaserEmail,
+        recipientEmail: dto.recipientEmail,
+        widgetId: dto.widgetId,
+        stripeSessionId,
+        squarespaceOrderId,
+      },
+    });
+
     return giftCard;
   }
 
@@ -127,6 +189,7 @@ export class GiftCardsService {
     const bcc = settings.notificationEmails || [];
     if (!bcc.length) return;
     const currencySymbol = CURRENCY_SYMBOLS[settings.currency] || '£';
+    const tenant = await this.tenantsService.findById(tenantId);
     await this.mailService
       .giftCardPurchaseNotification({
         to: bcc,
@@ -136,12 +199,21 @@ export class GiftCardsService {
         purchaserName: data.purchaserName,
         purchaserEmail: data.purchaserEmail,
         recipientName: data.recipientName,
+        tenantName: tenant?.name,
       })
       .catch(() => {});
   }
 
   findByStripeSessionId(sessionId: string): Promise<NullableType<GiftCard>> {
     return this.repository.findByStripeSessionId(sessionId);
+  }
+
+  findAllGlobal(params: { page: number; limit: number }) {
+    return this.repository.findAllGlobal(params);
+  }
+
+  countByTenantIds(tenantIds: string[]) {
+    return this.repository.countByTenantIds(tenantIds);
   }
 
   findBySquarespaceOrderId(orderId: string): Promise<NullableType<GiftCard>> {
@@ -278,11 +350,35 @@ export class GiftCardsService {
       });
     }
 
+    this.eventEmitter.emit('audit.gift-card.redeemed', {
+      tenantId: giftCard.tenantId,
+      userId,
+      action: 'gift-card.redeemed',
+      resourceType: 'gift-card',
+      resourceId: id,
+      details: {
+        code: giftCard.code,
+        amount: redeemAmount,
+        remainingBalance,
+        redemptionId: redemption.id,
+      },
+    });
+
     return updated;
   }
 
   async cancel(id: string): Promise<GiftCard | null> {
-    return this.repository.update(id, { status: 'cancelled' });
+    const result = await this.repository.update(id, { status: 'cancelled' });
+    if (result) {
+      this.eventEmitter.emit('audit.gift-card.cancelled', {
+        tenantId: result.tenantId,
+        action: 'gift-card.cancelled',
+        resourceType: 'gift-card',
+        resourceId: id,
+        details: { code: result.code },
+      });
+    }
+    return result;
   }
 
   async resendEmail(id: string): Promise<void> {
@@ -296,6 +392,25 @@ export class GiftCardsService {
     const template = await this.templatesService.findById(giftCard.templateId);
     const settings = await this.settingsService.get(giftCard.tenantId);
     const currencySymbol = CURRENCY_SYMBOLS[settings.currency] || '£';
+    const tenant = await this.tenantsService.findById(giftCard.tenantId);
+
+    let disclaimer: {
+      website?: string;
+      email?: string;
+      phone?: string;
+      noCashValue?: boolean;
+    } = {};
+    if (giftCard.widgetId) {
+      const widget = await this.widgetsService.findById(giftCard.widgetId);
+      if (widget?.customization) {
+        disclaimer = {
+          website: widget.customization.disclaimerRedemptionWebsite,
+          email: widget.customization.disclaimerRedemptionEmail,
+          phone: widget.customization.disclaimerRedemptionPhone,
+          noCashValue: widget.customization.disclaimerNoCashValue,
+        };
+      }
+    }
 
     const emailData = {
       code: giftCard.code,
@@ -309,6 +424,11 @@ export class GiftCardsService {
       templateImage: template?.image,
       codePosition: template?.codePosition,
       qrPosition: template?.qrPosition,
+      tenantName: tenant?.name,
+      adminFeeType: template?.adminFeeType,
+      adminFeeValue: template?.adminFeeValue,
+      expirationMonths: template?.expirationMonths,
+      disclaimer,
     };
 
     await this.mailService.giftCardPurchase({
@@ -393,6 +513,20 @@ export class GiftCardsService {
         errors: { id: 'updateFailed' },
       });
     }
+
+    this.eventEmitter.emit('audit.gift-card.unredeemed', {
+      tenantId: giftCard.tenantId,
+      userId,
+      action: 'gift-card.unredeemed',
+      resourceType: 'gift-card',
+      resourceId: id,
+      details: {
+        code: giftCard.code,
+        reversedAmount: redemption.amount,
+        newBalance,
+        redemptionId,
+      },
+    });
 
     return updated;
   }

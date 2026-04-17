@@ -35,6 +35,8 @@ import { infinityPagination } from '../utils/infinity-pagination';
 import { StripeService } from '../stripe/stripe.service';
 import { SettingsService } from '../settings/settings.service';
 import { GiftCardTemplatesService } from '../gift-card-templates/gift-card-templates.service';
+import { TenantsService } from '../tenants/tenants.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 @ApiTags('Gift Cards')
 @Controller({
@@ -47,25 +49,32 @@ export class GiftCardsController {
     private readonly stripeService: StripeService,
     private readonly settingsService: SettingsService,
     private readonly templatesService: GiftCardTemplatesService,
+    private readonly tenantsService: TenantsService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   @Post()
+  @UseGuards(AuthGuard(['jwt', 'anonymous']))
   @HttpCode(HttpStatus.CREATED)
   async purchase(@Body() dto: CreateGiftCardDto, @Req() req) {
-    // Resolve tenantId from template for public purchases
-    const tenantId =
-      req.tenantId || (await this.resolveTemplateTenant(dto.templateId));
-    return this.service.purchase(dto, tenantId);
+    // Always resolve tenantId from the template — the template is the source of truth
+    const tenantId = await this.resolveTemplateTenant(dto.templateId);
+    return this.service.purchase(
+      dto,
+      tenantId,
+      undefined,
+      undefined,
+      undefined,
+      req.user?.id ? String(req.user.id) : undefined,
+    );
   }
 
   @Post('create-checkout-session')
   @HttpCode(HttpStatus.OK)
   async createCheckoutSession(
     @Body() dto: CreateGiftCardDto & { successUrl: string; cancelUrl: string },
-    @Req() req,
   ) {
-    const tenantId =
-      req.tenantId || (await this.resolveTemplateTenant(dto.templateId));
+    const tenantId = await this.resolveTemplateTenant(dto.templateId);
     const settings = await this.settingsService.get(tenantId);
     const template = await this.templatesService.findById(dto.templateId);
     const adminFee =
@@ -141,6 +150,10 @@ export class GiftCardsController {
       const session = event.data.object as any;
       const meta = session.metadata;
       if (meta?.templateId) {
+        const adminFee =
+          session.amount_total && meta.originalAmount
+            ? session.amount_total / 100 - parseFloat(meta.originalAmount)
+            : 0;
         await this.service.purchase(
           {
             templateId: meta.templateId,
@@ -154,9 +167,28 @@ export class GiftCardsController {
           },
           meta.tenantId,
           session.id,
+          undefined,
+          {
+            paymentIntent: session.payment_intent,
+            amountTotal: session.amount_total
+              ? session.amount_total / 100
+              : undefined,
+            adminFeeCharged:
+              adminFee > 0 ? Math.round(adminFee * 100) / 100 : undefined,
+          },
         );
       }
     }
+    this.eventEmitter.emit('audit.stripe.webhook', {
+      tenantId,
+      action: 'stripe.webhook',
+      resourceType: 'stripe',
+      details: {
+        eventType: event.type,
+        sessionId: (event.data.object as any)?.id,
+        paymentIntent: (event.data.object as any)?.payment_intent,
+      },
+    });
     return { received: true };
   }
 
@@ -166,6 +198,50 @@ export class GiftCardsController {
     @Param('sessionId') sessionId: string,
   ): Promise<GiftCard | null> {
     return this.service.findByStripeSessionId(sessionId);
+  }
+
+  @Get('transactions')
+  @ApiBearerAuth()
+  @Roles(RoleEnum.superAdmin)
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @HttpCode(HttpStatus.OK)
+  async findAllTransactions(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    const result = await this.service.findAllGlobal({
+      page: page ?? 1,
+      limit: Math.min(limit ?? 25, 100),
+    });
+
+    // Batch-load tenant names and template fee info
+    const tenantIds = [...new Set(result.data.map((g) => g.tenantId))];
+    const templateIds = [...new Set(result.data.map((g) => g.templateId))];
+
+    const [tenants, templates] = await Promise.all([
+      Promise.all(tenantIds.map((id) => this.tenantsService.findById(id))),
+      Promise.all(templateIds.map((id) => this.templatesService.findById(id))),
+    ]);
+
+    const tenantMap = new Map(
+      tenants.filter(Boolean).map((t) => [t!.id, t!.name]),
+    );
+    const templateMap = new Map(
+      templates.filter(Boolean).map((t) => [t!.id, t!]),
+    );
+
+    return {
+      ...result,
+      data: result.data.map((g) => {
+        const tpl = templateMap.get(g.templateId);
+        return {
+          ...g,
+          tenantName: tenantMap.get(g.tenantId) || g.tenantId,
+          adminFeeType: tpl?.adminFeeType,
+          adminFeeValue: tpl?.adminFeeValue,
+        };
+      }),
+    };
   }
 
   @Get()

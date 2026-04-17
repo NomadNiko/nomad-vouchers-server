@@ -5,6 +5,7 @@ export abstract class UserTenantAccessRepository {
   abstract create(
     data: Pick<UserTenantAccess, 'userId' | 'tenantId' | 'role'>,
   ): Promise<UserTenantAccess>;
+  abstract findById(id: string): Promise<NullableType<UserTenantAccess>>;
   abstract findByUserId(userId: string): Promise<UserTenantAccess[]>;
   abstract findByTenantId(tenantId: string): Promise<UserTenantAccess[]>;
   abstract findByUserAndTenant(

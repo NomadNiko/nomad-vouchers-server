@@ -96,6 +96,15 @@ export class GiftCardSchemaClass extends EntityDocumentHelper {
   @Prop({ default: false })
   isArchived?: boolean;
 
+  @Prop()
+  stripePaymentIntent?: string;
+
+  @Prop()
+  stripeAmountTotal?: number;
+
+  @Prop()
+  adminFeeCharged?: number;
+
   @Prop({ default: now })
   createdAt: Date;
 

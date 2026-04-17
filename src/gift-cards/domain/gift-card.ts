@@ -86,6 +86,15 @@ export class GiftCard {
   @ApiPropertyOptional()
   isArchived?: boolean;
 
+  @ApiPropertyOptional()
+  stripePaymentIntent?: string;
+
+  @ApiPropertyOptional()
+  stripeAmountTotal?: number;
+
+  @ApiPropertyOptional()
+  adminFeeCharged?: number;
+
   @ApiProperty()
   createdAt: Date;
 

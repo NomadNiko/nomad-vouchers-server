@@ -8,6 +8,7 @@ import { WidgetsModule } from './widgets/widgets.module';
 import { SettingsModule } from './settings/settings.module';
 import { SquarespaceModule } from './squarespace/squarespace.module';
 import { TenantMiddleware } from './tenants/tenant.middleware';
+import { AuditLogModule } from './audit-log/audit-log.module';
 import databaseConfig from './database/config/database.config';
 import authConfig from './auth/config/auth.config';
 import appConfig from './config/app.config';
@@ -108,6 +109,7 @@ const infrastructureDatabaseModule = (databaseConfig() as DatabaseConfig)
     SquarespaceModule,
     TenantsModule,
     UserTenantAccessModule,
+    AuditLogModule,
   ],
 })
 export class AppModule implements NestModule {

@@ -50,6 +50,15 @@ export class WidgetCustomizationSchema {
 
   @Prop()
   disclaimerNoCashValue?: boolean;
+
+  @Prop({ type: [Number] })
+  presetAmounts?: number[];
+
+  @Prop({ default: true })
+  allowCustomAmount?: boolean;
+
+  @Prop()
+  minimumCustomAmount?: number;
 }
 
 export const WidgetCustomizationSchemaDefinition = SchemaFactory.createForClass(

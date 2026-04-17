@@ -39,4 +39,11 @@ export abstract class GiftCardRepository {
   ): Promise<GiftCard | null>;
 
   abstract isCodeUnique(code: string): Promise<boolean>;
+
+  abstract findAllGlobal(params: {
+    page: number;
+    limit: number;
+  }): Promise<{ data: GiftCard[]; total: number }>;
+
+  abstract countByTenantIds(tenantIds: string[]): Promise<Map<string, number>>;
 }

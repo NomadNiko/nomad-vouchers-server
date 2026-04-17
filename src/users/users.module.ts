@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 
 import { UsersController } from './users.controller';
 
@@ -23,7 +23,7 @@ const infrastructurePersistenceModule = (databaseConfig() as DatabaseConfig)
   imports: [
     infrastructurePersistenceModule,
     FilesModule,
-    UserTenantAccessModule,
+    forwardRef(() => UserTenantAccessModule),
     TenantsModule,
   ],
   controllers: [UsersController],

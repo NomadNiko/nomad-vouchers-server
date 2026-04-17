@@ -12,6 +12,10 @@ export class UserTenantAccessService {
     return this.repository.create(dto);
   }
 
+  findById(id: string): Promise<NullableType<UserTenantAccess>> {
+    return this.repository.findById(id);
+  }
+
   findByUserId(userId: string): Promise<UserTenantAccess[]> {
     return this.repository.findByUserId(userId);
   }

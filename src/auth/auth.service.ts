@@ -18,6 +18,7 @@ import { AuthRegisterLoginDto } from './dto/auth-register-login.dto';
 import { NullableType } from '../utils/types/nullable.type';
 import { LoginResponseDto } from './dto/login-response.dto';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtRefreshPayloadType } from './strategies/types/jwt-refresh-payload.type';
 import { JwtPayloadType } from './strategies/types/jwt-payload.type';
 import { UsersService } from '../users/users.service';
@@ -39,6 +40,7 @@ export class AuthService {
     private sessionService: SessionService,
     private mailService: MailService,
     private configService: ConfigService<AllConfigType>,
+    private eventEmitter: EventEmitter2,
     private userTenantAccessService: UserTenantAccessService,
     private tenantsService: TenantsService,
   ) {}
@@ -105,6 +107,13 @@ export class AuthService {
     });
 
     const tenants = await this.getUserTenants(String(user.id), user.role);
+
+    this.eventEmitter.emit('audit.auth.login', {
+      userId: String(user.id),
+      userEmail: user.email,
+      action: 'auth.login',
+      details: { provider: 'email' },
+    });
 
     return {
       refreshToken,

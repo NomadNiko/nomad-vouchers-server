@@ -34,6 +34,9 @@ export class WidgetMapper {
       c.disclaimerRedemptionEmail = raw.customization.disclaimerRedemptionEmail;
       c.disclaimerRedemptionPhone = raw.customization.disclaimerRedemptionPhone;
       c.disclaimerNoCashValue = raw.customization.disclaimerNoCashValue;
+      c.presetAmounts = raw.customization.presetAmounts;
+      c.allowCustomAmount = raw.customization.allowCustomAmount;
+      c.minimumCustomAmount = raw.customization.minimumCustomAmount;
       domain.customization = c;
     }
 

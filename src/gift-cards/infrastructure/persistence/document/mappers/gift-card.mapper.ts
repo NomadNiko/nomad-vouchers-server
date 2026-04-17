@@ -23,6 +23,9 @@ export class GiftCardMapper {
     domain.notes = raw.notes;
     domain.isArchived = raw.isArchived ?? false;
     domain.stripeSessionId = raw.stripeSessionId;
+    domain.stripePaymentIntent = raw.stripePaymentIntent;
+    domain.stripeAmountTotal = raw.stripeAmountTotal;
+    domain.adminFeeCharged = raw.adminFeeCharged;
     domain.squarespaceOrderId = raw.squarespaceOrderId;
     domain.createdAt = raw.createdAt;
     domain.updatedAt = raw.updatedAt;
@@ -64,6 +67,9 @@ export class GiftCardMapper {
     persistence.notes = domain.notes;
     persistence.isArchived = domain.isArchived;
     persistence.stripeSessionId = domain.stripeSessionId;
+    persistence.stripePaymentIntent = domain.stripePaymentIntent;
+    persistence.stripeAmountTotal = domain.stripeAmountTotal;
+    persistence.adminFeeCharged = domain.adminFeeCharged;
     persistence.squarespaceOrderId = domain.squarespaceOrderId;
     persistence.createdAt = domain.createdAt;
     persistence.updatedAt = domain.updatedAt;

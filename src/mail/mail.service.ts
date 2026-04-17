@@ -144,6 +144,16 @@ export class MailService {
         alignment?: string;
       };
       qrPosition?: { x: number; y: number; size: number };
+      tenantName?: string;
+      adminFeeType?: string;
+      adminFeeValue?: number;
+      expirationMonths?: number;
+      disclaimer?: {
+        website?: string;
+        email?: string;
+        phone?: string;
+        noCashValue?: boolean;
+      };
     }>,
     bcc?: string[],
     isRecipient = false,
@@ -202,6 +212,16 @@ export class MailService {
         expirationLabel,
         qrUrl,
         qrPosition: mailData.data.qrPosition,
+        disclaimer: mailData.data.disclaimer,
+        adminFeeLabel:
+          mailData.data.adminFeeType &&
+          mailData.data.adminFeeType !== 'none' &&
+          mailData.data.adminFeeValue
+            ? mailData.data.adminFeeType === 'percentage'
+              ? `${mailData.data.adminFeeValue}%`
+              : `${mailData.data.currencySymbol}${mailData.data.adminFeeValue}`
+            : undefined,
+        expirationMonths: mailData.data.expirationMonths,
       };
 
       try {
@@ -232,7 +252,7 @@ export class MailService {
       attachments,
       subject: isRecipient
         ? `You Received a Gift Voucher from ${mailData.data.purchaserName}`
-        : `Your Gift Voucher from ${this.configService.get('app.name', { infer: true })}`,
+        : `Your Gift Voucher from ${mailData.data.tenantName || this.configService.get('app.name', { infer: true })}`,
       text: `Your gift voucher code is ${mailData.data.code} for ${mailData.data.currencySymbol}${mailData.data.amount}`,
       templatePath: path.join(
         this.configService.getOrThrow('app.workingDirectory', {
@@ -244,7 +264,9 @@ export class MailService {
         isRecipient ? 'gift-card-recipient.hbs' : 'gift-card-purchase.hbs',
       ),
       context: {
-        app_name: this.configService.get('app.name', { infer: true }),
+        app_name:
+          mailData.data.tenantName ||
+          this.configService.get('app.name', { infer: true }),
         purchaserName: mailData.data.purchaserName,
         code: mailData.data.code,
         amount: mailData.data.amount.toFixed(2),
@@ -255,6 +277,19 @@ export class MailService {
         balanceUrl: url.toString(),
         viewUrl: viewUrl.toString(),
         hasInlineImage,
+        disclaimerWebsite: mailData.data.disclaimer?.website,
+        disclaimerEmail: mailData.data.disclaimer?.email,
+        disclaimerPhone: mailData.data.disclaimer?.phone,
+        disclaimerNoCashValue: mailData.data.disclaimer?.noCashValue,
+        adminFeeLabel:
+          mailData.data.adminFeeType &&
+          mailData.data.adminFeeType !== 'none' &&
+          mailData.data.adminFeeValue
+            ? mailData.data.adminFeeType === 'percentage'
+              ? `${mailData.data.adminFeeValue}%`
+              : `${mailData.data.currencySymbol}${mailData.data.adminFeeValue}`
+            : null,
+        expirationMonths: mailData.data.expirationMonths,
       },
     });
   }
@@ -267,10 +302,13 @@ export class MailService {
     purchaserName: string;
     purchaserEmail: string;
     recipientName?: string;
+    tenantName?: string;
   }): Promise<void> {
     if (!mailData.to.length) return;
 
-    const appName = this.configService.get('app.name', { infer: true });
+    const appName =
+      mailData.tenantName ||
+      this.configService.get('app.name', { infer: true });
 
     await this.mailerService.sendMail({
       to: mailData.to,
